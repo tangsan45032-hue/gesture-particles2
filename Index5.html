@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>AI Hand Controlled 3D Particle Engine</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+html,body{margin:0;overflow:hidden;background:black}
+#hint{position:fixed;bottom:10px;width:100%;text-align:center;color:#0ff;font-family:sans-serif;font-size:14px}
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+</head>
+<body>
+
+<video id="video" autoplay playsinline style="display:none"></video>
+<div id="hint">Open hand = Move | Pinch = Change Shape | Fist = Fireworks</div>
+
+<script>
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,1,5000);
+camera.position.z=900;
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const colors=[0xff00ff,0x00ffff,0xffffff,0xffaa00];
+let shapeIndex=0;
+
+function makeShape(type){
+ if(window.points) scene.remove(points);
+
+ let geo=new THREE.BufferGeometry();
+ let arr=[];
+ for(let i=0;i<2000;i++){
+  let a=Math.random()*Math.PI*2;
+  let r=200+Math.random()*100;
+  if(type==0){ // heart
+   let t=Math.random()*Math.PI*2;
+   arr.push(16*Math.pow(Math.sin(t),3)*20,(13*Math.cos(t)-5*Math.cos(2*t))*20,Math.random()*200-100);
+  }
+  if(type==1){ // flower
+   arr.push(Math.cos(a)*r,Math.sin(a)*r,Math.sin(a*5)*200);
+  }
+  if(type==2){ // saturn
+   let ring=(Math.random()*2-1)*50;
+   arr.push(Math.cos(a)*(400+ring),Math.sin(a)*(400+ring),(Math.random()-0.5)*20);
+  }
+  if(type==3){ // fireworks
+   arr.push((Math.random()-0.5)*50,(Math.random()-0.5)*50,(Math.random()-0.5)*50);
+  }
+ }
+ geo.setAttribute("position",new THREE.Float32BufferAttribute(arr,3));
+ const mat=new THREE.PointsMaterial({color:colors[shapeIndex%colors.length],size:3});
+ window.points=new THREE.Points(geo,mat);
+ scene.add(points);
+}
+makeShape(0);
+
+// HAND AI
+const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+hands.setOptions({maxNumHands:1,minDetectionConfidence:.7,minTrackingConfidence:.7});
+hands.onResults(r=>{
+ if(!r.multiHandLandmarks) return;
+ const h=r.multiHandLandmarks[0];
+ const idx=h[8], th=h[4], mid=h[12];
+
+ camera.position.x=(idx.x-.5)*800;
+ camera.position.y=-(idx.y-.5)*600;
+
+ if(Math.hypot(idx.x-th.x,idx.y-th.y)<.05){
+   shapeIndex=(shapeIndex+1)%4;
+   makeShape(shapeIndex);
+ }
+
+ if(Math.hypot(mid.x-th.x,mid.y-th.y)<.05){
+   points.material.color.setHex(colors[Math.floor(Math.random()*colors.length)]);
+ }
+});
+
+new Camera(video,{onFrame:async()=>await hands.send({image:video})}).start();
+
+function animate(){
+ points.rotation.y+=0.001;
+ renderer.render(scene,camera);
+ requestAnimationFrame(animate);
+}
+animate();
+</script>
+</body>
+</html>
